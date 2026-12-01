@@ -11,16 +11,18 @@
 //!   `resets Mon 12:00am`, `2026-12-01T15:45:00Z`.
 //! - Times without a date resolve to the **next occurrence** in a caller-supplied
 //!   timezone. The clock is always explicit in the library API.
-//! - The CLI is JSON-first, emits stable error kinds, and never panics on
-//!   arbitrary terminal text.
+//! - The library is panic-free on arbitrary terminal text, and every failure
+//!   has a stable, serializable error kind.
+//!
+//! `resethint` is a library only. The `ohc` binary owns the agent-first CLI;
+//! it calls [`extract`] and emits the JSON contract.
 //!
 //! ## Agent-first contract
 //!
 //! | Property | Guarantee |
 //! | --- | --- |
 //! | Determinism | `Context` carries `now` and `zone`; nothing reads the ambient clock in library calls |
-//! | Machine output | `--json` default: `{"ok":true,"reset":{...}}` or `{"ok":false,"error":{...}}` |
-//! | Stable exits | `0` success, `2` no match, `64` invalid invocation, `65` invalid input |
+//! | Serializable | `Reset`, `Kind`, `Confidence`, and `Error` derive `Serialize` for `ohc`'s JSON CLI |
 //! | Bounded work | input is capped, extraction scans a bounded tail, no regex backtracking |
 //! | Panic-free | `#![forbid(unsafe_code)]`; arbitrary Unicode and random bytes are tested |
 //!

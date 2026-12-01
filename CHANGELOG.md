@@ -13,8 +13,6 @@ All notable changes to `resethint` are documented here. The format follows
 - `extract` and `parse_expr` for agent reset hints: clock times, weekdays,
   month dates, ISO/RFC 3339, relative durations, and timezone suffixes.
 - Next-occurrence resolution against an explicit `Context { now, zone }`.
-- Agent-first CLI (`resethint reset extract|parse`) with JSON output, stable
-  exit codes, stdin input, `--now`, and `--tz`.
 - `Confidence`, `Kind`, `evidence`, and `anchor` metadata for auditing and
   corpus tagging.
 - ANSI stripping, bounded input, and panic-free handling of arbitrary Unicode.

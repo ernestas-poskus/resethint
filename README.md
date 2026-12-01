@@ -10,7 +10,7 @@ You've hit your usage limit. Try again at Jul 8th, 2026 10:59 AM.
 resets in 1h 20m
 ```
 
-A supervisor needs the absolute instant, not the sentence. `resethint` finds the latest reset hint in terminal text and resolves it to UTC using an explicit clock and timezone. It is the reset-timer layer for [`ohc`](https://github.com/herdrdev/herdr-core) — the orchestrator that wraps `hc` — but it has no `hc` dependency, so any agent tool can use it.
+A supervisor needs the absolute instant, not the sentence. `resethint` finds the latest reset hint in terminal text and resolves it to UTC using an explicit clock and timezone. It is the reset-timer layer for `ohc` — the orchestrator that wraps `hc` — but it has no `hc` dependency, so any agent tool can use it.
 
 ## Why not an existing crate?
 
@@ -28,34 +28,16 @@ A supervisor needs the absolute instant, not the sentence. `resethint` finds the
 | Property | Guarantee |
 | --- | --- |
 | Deterministic | the library takes `Context { now, zone }`; nothing reads the ambient clock |
-| Machine output | JSON by default: `{"ok":true,"reset":{…}}` or `{"ok":false,"error":{…}}` |
-| Stable exits | `0` parsed, `3` no reset hint, `64` bad invocation, `65` bad input |
+| Serializable | `Reset`, `Kind`, `Confidence`, and `Error` derive `Serialize` for `ohc`'s JSON CLI |
 | Bounded work | input capped, anchor tail capped at 120 chars, no regex backtracking |
 | Panic-free | `#![forbid(unsafe_code)]`; arbitrary Unicode and malformed text are tested |
 | Auditable | every result carries `kind`, `zone`, `confidence`, `evidence`, `anchor`, `in_seconds` |
 
-## CLI
+## Library only
 
-```console
-$ resethint reset extract "You've hit your session limit · resets 3:45pm" \
-    --now 2026-12-01T10:00:00Z
-{"ok":true,"reset":{"at":"2026-12-01T15:45:00Z","at_unix":1796139900,"kind":"clock","zone":"UTC","confidence":"high","in_seconds":20700,"evidence":"resets 3:45pm","anchor":"resets"}}
-```
-
-`--now` makes runs reproducible; without it the current time is used. `--tz` sets the timezone used when the text names none (default `UTC`). Text can come from stdin:
-
-```console
-$ hc read worker --lines 120 | resethint reset extract --now 2026-12-01T10:00:00Z
-```
-
-Parse a bare expression:
-
-```console
-$ resethint reset parse "Mon 12:00am" --now 2026-12-01T10:00:00Z
-$ resethint reset parse "in 1h 20m" --now 2026-12-01T10:00:00Z
-```
-
-Exit codes: `0` success, `3` no hint found, `64` usage, `65` invalid `--now`/`--tz`/expression. Errors are JSON on stdout so agents do not have to scrape stderr.
+`resethint` ships no binary: the agent-first CLI, JSON envelope, and exit codes
+live in `ohc`, the orchestrator that wraps `hc`. Keeping this crate a pure
+library means no CLI dependencies, no process I/O, and no clock reads.
 
 ## Library
 
