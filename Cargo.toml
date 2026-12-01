@@ -1,0 +1,32 @@
+[package]
+name = "resethint"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Extract reset hints (resets 3:45pm, try again at …, in 1h 20m) from coding-agent output — deterministic, timezone-aware, agent-first"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+documentation = "https://docs.rs/resethint"
+keywords = ["agents", "herdr-core", "parser", "time", "cli"]
+categories = ["parsing", "command-line-utilities", "date-and-time"]
+include = ["src/**", "tests/**", "README.md", "LICENSE-*", "CHANGELOG.md"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap", "dep:serde_json"]
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+serde = { version = "1", features = ["derive"] }
+winnow = "0.7"
+clap = { version = "4", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+
+[[bin]]
+name = "resethint"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[lints.rust]
+unsafe_code = "forbid"
