@@ -29,16 +29,14 @@
 //! ## Example
 //!
 //! ```
-//! use chrono::{TimeZone, Utc};
-//! use chrono_tz::Tz;
 //! use resethint::{extract, Context};
+//! use time::format_description::well_known::Rfc3339;
+//! use time::OffsetDateTime;
 //!
-//! let ctx = Context::new(
-//!     Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap(),
-//!     "UTC".parse::<Tz>().unwrap(),
-//! );
+//! let now = OffsetDateTime::parse("2026-12-01T10:00:00Z", &Rfc3339).unwrap();
+//! let ctx = Context::from_name(now, "UTC").unwrap();
 //! let reset = extract("You've hit your session limit · resets 3:45pm", &ctx).unwrap();
-//! assert_eq!(reset.at.to_rfc3339(), "2026-12-01T15:45:00+00:00");
+//! assert_eq!(reset.at_rfc3339(), "2026-12-01T15:45:00Z");
 //! ```
 //!
 //! `ohc` — the orchestrator that wraps `hc` — will use this crate for its reset timers; the crate stays independent so other agent tools can use it.

@@ -1,16 +1,14 @@
 //! Reset-time extraction and resolution.
 //!
-//! The grammar lives in [`crate::parse`]; this module owns the public types,
+//! The grammar lives in the private parse module; this module owns the public types,
 //! the anchor scan, and the conversion from a parsed expression to an absolute
 //! instant in a timezone.
 
-use chrono::{
-    DateTime, Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, SecondsFormat,
-    TimeZone, Utc,
-};
-use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use std::fmt;
+use time::format_description::well_known::Rfc3339;
+use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
+use time_tz::{Offset, OffsetResult, PrimitiveDateTimeExt, TimeZone, Tz};
 
 use crate::parse::{self, Meridiem, Parsed};
 
@@ -45,8 +43,9 @@ pub enum Confidence {
 /// One reset hint resolved to an instant.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reset {
-    /// Absolute instant in UTC.
-    pub at: DateTime<Utc>,
+    /// Absolute instant, always in UTC.
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
     /// How the expression was understood.
     pub kind: Kind,
     /// IANA name of the timezone used to resolve wall-clock text.
@@ -64,7 +63,17 @@ pub struct Reset {
 impl Reset {
     /// RFC 3339 with seconds precision, always `Z`.
     pub fn at_rfc3339(&self) -> String {
-        self.at.to_rfc3339_opts(SecondsFormat::Secs, true)
+        self.at.format(&Rfc3339).unwrap_or_default()
+    }
+
+    /// The instant as Unix seconds.
+    pub fn at_unix(&self) -> i64 {
+        self.at.unix_timestamp()
+    }
+
+    /// The instant as Unix milliseconds.
+    pub fn at_unix_millis(&self) -> i64 {
+        i64::try_from(self.at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
     }
 }
 
@@ -72,20 +81,47 @@ impl Reset {
 #[derive(Debug, Clone, Copy)]
 pub struct Context {
     /// The instant wall-clock expressions are resolved against.
-    pub now: DateTime<Utc>,
+    pub now: OffsetDateTime,
     /// The timezone used when the text does not name one.
-    pub zone: Tz,
+    pub zone: &'static Tz,
 }
 
 impl Context {
     /// Build a context from an explicit instant and zone.
-    pub fn new(now: DateTime<Utc>, zone: Tz) -> Self {
+    pub fn new(now: OffsetDateTime, zone: &'static Tz) -> Self {
         Self { now, zone }
     }
 
+    /// Build a context from an instant and an IANA/alias zone name.
+    pub fn from_name(now: OffsetDateTime, zone: &str) -> Result<Self, Error> {
+        let zone = zone_from_name(zone).ok_or_else(|| {
+            Error::new(
+                ErrorKind::InvalidZone,
+                format!("unknown timezone {zone:?}"),
+                "use `UTC`, `Europe/Vilnius`, or a common alias such as `PT`",
+            )
+        })?;
+        Ok(Self { now, zone })
+    }
+
+    /// Build a context from Unix seconds and an IANA/alias zone name.
+    pub fn from_unix(now_unix: i64, zone: &str) -> Result<Self, Error> {
+        let now = OffsetDateTime::from_unix_timestamp(now_unix).map_err(|_| {
+            Error::new(
+                ErrorKind::InvalidNow,
+                format!("{now_unix} is not a valid Unix timestamp"),
+                "pass seconds since the epoch",
+            )
+        })?;
+        Self::from_name(now, zone)
+    }
+
     /// Build a context in UTC.
-    pub fn utc(now: DateTime<Utc>) -> Self {
-        Self { now, zone: Tz::UTC }
+    pub fn utc(now: OffsetDateTime) -> Self {
+        Self {
+            now,
+            zone: zone_from_name("UTC").expect("UTC is in the tz database"),
+        }
     }
 }
 
@@ -145,23 +181,23 @@ impl std::error::Error for Error {}
 
 /// Resolve the timezone names agents actually print, plus IANA names.
 ///
-/// Aliases: `UTC`, `GMT`, `Z`, `PT/EST/...`; anything else is passed to
-/// `chrono-tz`.
-pub fn zone_from_name(name: &str) -> Option<Tz> {
+/// Aliases: `UTC`, `GMT`, `Z`, `PT/EST/...`; anything else is passed to the
+/// `time-tz` database.
+pub fn zone_from_name(name: &str) -> Option<&'static Tz> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return None;
     }
     let upper = trimmed.to_ascii_uppercase();
     let iana = match upper.as_str() {
-        "UTC" | "GMT" | "Z" => return Some(Tz::UTC),
+        "UTC" | "GMT" | "Z" => "UTC",
         "PT" | "PST" | "PDT" => "America/Los_Angeles",
         "ET" | "EST" | "EDT" => "America/New_York",
         "CT" | "CST" | "CDT" => "America/Chicago",
         "MT" | "MST" | "MDT" => "America/Denver",
         _ => trimmed,
     };
-    iana.parse::<Tz>().ok()
+    time_tz::timezones::get_by_name(iana)
 }
 
 /// Extract the last reset hint in `text`.
@@ -211,7 +247,7 @@ pub fn extract(text: &str, ctx: &Context) -> Option<Reset> {
             };
             reset.anchor = Some((*anchor).to_string());
             reset.evidence = evidence(&clean[idx..]);
-            if best.as_ref().map_or(true, |(best_idx, _)| idx >= *best_idx) {
+            if best.as_ref().is_none_or(|(best_idx, _)| idx >= *best_idx) {
                 best = Some((idx, reset));
             }
         }
@@ -246,29 +282,32 @@ pub fn parse_expr(expr: &str, ctx: &Context) -> Result<Reset, Error> {
 }
 
 fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
-    let in_seconds = |at: DateTime<Utc>| (at - ctx.now).num_seconds();
+    let in_seconds = |at: OffsetDateTime| (at - ctx.now).whole_seconds();
     match parsed {
         Parsed::Relative { seconds } => {
-            let at = ctx.now.checked_add_signed(Duration::seconds(seconds))?;
+            let at = (ctx.now + Duration::seconds(seconds)).to_offset(UtcOffset::UTC);
             Some(Reset {
                 at,
                 kind: Kind::Relative,
-                zone: ctx.zone.name().to_string(),
+                zone: "UTC".to_string(),
                 confidence: Confidence::High,
                 evidence: String::new(),
                 anchor: None,
                 in_seconds: in_seconds(at),
             })
         }
-        Parsed::Iso { at } => Some(Reset {
-            at,
-            kind: Kind::Iso,
-            zone: "UTC".to_string(),
-            confidence: Confidence::High,
-            evidence: String::new(),
-            anchor: None,
-            in_seconds: in_seconds(at),
-        }),
+        Parsed::Iso { at } => {
+            let at = at.to_offset(UtcOffset::UTC);
+            Some(Reset {
+                at,
+                kind: Kind::Iso,
+                zone: "UTC".to_string(),
+                confidence: Confidence::High,
+                evidence: String::new(),
+                anchor: None,
+                in_seconds: in_seconds(at),
+            })
+        }
         Parsed::Clock {
             hour,
             minute,
@@ -278,13 +317,12 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
         } => {
             let zone = zone.unwrap_or(ctx.zone);
             let (hour, minute, second) = to_24h(hour, minute, second, meridiem)?;
-            let now_local = ctx.now.with_timezone(&zone);
-            let time = NaiveTime::from_hms_opt(hour, minute, second)?;
-            let mut date = now_local.date_naive();
-            let mut at = resolve_local(zone, date.and_time(time))?;
+            let time = Time::from_hms(hour, minute, second).ok()?;
+            let mut date = local_at(zone, ctx.now).date();
+            let mut at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
             if at <= ctx.now {
-                date = date.succ_opt()?;
-                at = resolve_local(zone, date.and_time(time))?;
+                date = date.next_day()?;
+                at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
             }
             Some(Reset {
                 at,
@@ -306,12 +344,11 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
         } => {
             let zone = zone.unwrap_or(ctx.zone);
             let (hour, minute, second) = to_24h(hour, minute, second, meridiem)?;
-            let time = NaiveTime::from_hms_opt(hour, minute, second)?;
-            let now_local = ctx.now.with_timezone(&zone);
-            let mut date = now_local.date_naive();
+            let time = Time::from_hms(hour, minute, second).ok()?;
+            let mut date = local_at(zone, ctx.now).date();
             for _ in 0..=7 {
                 if date.weekday() == weekday {
-                    let at = resolve_local(zone, date.and_time(time))?;
+                    let at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
                     if at > ctx.now {
                         return Some(Reset {
                             at,
@@ -324,7 +361,7 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
                         });
                     }
                 }
-                date = date.succ_opt()?;
+                date = date.next_day()?;
             }
             None
         }
@@ -340,20 +377,21 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
         } => {
             let zone = zone.unwrap_or(ctx.zone);
             let (hour, minute, second) = to_24h(hour, minute, second, meridiem)?;
-            let time = NaiveTime::from_hms_opt(hour, minute, second)?;
-            let now_local = ctx.now.with_timezone(&zone);
-            let year_opt = year;
-            let year = year_opt.unwrap_or_else(|| now_local.year());
-            let mut date = NaiveDate::from_ymd_opt(year, month, day)?;
-            let mut at = resolve_local(zone, date.and_time(time))?;
-            let confidence = if year_opt.is_none() {
+            let time = Time::from_hms(hour, minute, second).ok()?;
+            let month = Month::try_from(month as u8).ok()?;
+            let day = u8::try_from(day).ok()?;
+            let now_local = local_at(zone, ctx.now);
+            let year_value = year.unwrap_or_else(|| now_local.year());
+            let mut date = Date::from_calendar_date(year_value, month, day).ok()?;
+            let mut at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
+            let confidence = if year.is_none() {
                 Confidence::Medium
             } else {
                 Confidence::High
             };
-            if year_opt.is_none() && at <= ctx.now {
-                date = NaiveDate::from_ymd_opt(year + 1, month, day)?;
-                at = resolve_local(zone, date.and_time(time))?;
+            if year.is_none() && at <= ctx.now {
+                date = Date::from_calendar_date(year_value + 1, month, day).ok()?;
+                at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
             }
             Some(Reset {
                 at,
@@ -368,12 +406,29 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
     }
 }
 
-fn to_24h(
-    hour: u32,
-    minute: u32,
-    second: u32,
-    meridiem: Option<Meridiem>,
-) -> Option<(u32, u32, u32)> {
+fn local_at(zone: &Tz, instant: OffsetDateTime) -> OffsetDateTime {
+    instant.to_offset(zone.get_offset_utc(&instant).to_utc())
+}
+
+fn resolve_local(zone: &Tz, local: PrimitiveDateTime) -> Option<OffsetDateTime> {
+    match local.assume_timezone(zone) {
+        OffsetResult::Some(at) => Some(at.to_offset(UtcOffset::UTC)),
+        OffsetResult::Ambiguous(first, second) => Some(first.min(second).to_offset(UtcOffset::UTC)),
+        OffsetResult::None => {
+            // DST gap: move to the first valid instant after the skip.
+            let shifted = local.checked_add(Duration::hours(1))?;
+            match shifted.assume_timezone(zone) {
+                OffsetResult::Some(at) => Some(at.to_offset(UtcOffset::UTC)),
+                OffsetResult::Ambiguous(first, second) => {
+                    Some(first.min(second).to_offset(UtcOffset::UTC))
+                }
+                OffsetResult::None => None,
+            }
+        }
+    }
+}
+
+fn to_24h(hour: u32, minute: u32, second: u32, meridiem: Option<Meridiem>) -> Option<(u8, u8, u8)> {
     if minute > 59 || second > 59 {
         return None;
     }
@@ -405,22 +460,11 @@ fn to_24h(
             hour
         }
     };
-    Some((hour, minute, second))
-}
-
-fn resolve_local(zone: Tz, local: NaiveDateTime) -> Option<DateTime<Utc>> {
-    match zone.from_local_datetime(&local) {
-        LocalResult::Single(dt) => Some(dt.with_timezone(&Utc)),
-        LocalResult::Ambiguous(earliest, _) => Some(earliest.with_timezone(&Utc)),
-        LocalResult::None => {
-            // DST gap: the wall clock skipped this time. Move to the first
-            // valid instant after the gap instead of failing the whole parse.
-            let shifted = local.checked_add_signed(Duration::hours(1))?;
-            zone.from_local_datetime(&shifted)
-                .earliest()
-                .map(|dt| dt.with_timezone(&Utc))
-        }
-    }
+    Some((
+        u8::try_from(hour).ok()?,
+        u8::try_from(minute).ok()?,
+        u8::try_from(second).ok()?,
+    ))
 }
 
 fn bounded_tail(text: &str) -> &str {
@@ -486,19 +530,23 @@ fn strip_ansi(text: &str) -> String {
 mod tests {
     use super::*;
 
+    fn odt(raw: &str) -> OffsetDateTime {
+        OffsetDateTime::parse(raw, &Rfc3339).expect("rfc3339")
+    }
+
+    fn ctx() -> Context {
+        Context::utc(odt("2026-12-01T10:00:00Z"))
+    }
+
     #[test]
     fn ansi_is_stripped() {
         let text = "\u{1b}[1mYou've hit your session limit\u{1b}[0m · resets 3:45pm";
         assert!(extract(text, &ctx()).is_some());
     }
 
-    fn ctx() -> Context {
-        Context::utc(Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap())
-    }
-
     #[test]
     fn stale_date_is_returned_as_is() {
-        let r = parse_expr("2025-01-01T00:00:00Z", &ctx()).unwrap();
-        assert!(r.in_seconds < 0);
+        let reset = parse_expr("2025-01-01T00:00:00Z", &ctx()).unwrap();
+        assert!(reset.in_seconds < 0);
     }
 }

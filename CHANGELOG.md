@@ -6,6 +6,12 @@ All notable changes to `resethint` are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Calendar backend moved from `chrono`/`chrono-tz` to `time`/`time-tz`;
+  `Reset.at` is now `time::OffsetDateTime`, and `Context` gains
+  `from_name`/`from_unix` constructors. MSRV is now 1.88.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

@@ -1,13 +1,19 @@
 //! End-to-end vectors from real coding-agent terminals.
 
 use resethint::{extract, parse_expr, Confidence, Context, Kind};
+use time::format_description::well_known::Rfc3339;
+use time::OffsetDateTime;
+
+fn odt(raw: &str) -> OffsetDateTime {
+    OffsetDateTime::parse(raw, &Rfc3339).expect("rfc3339")
+}
 
 fn ctx(now: &str) -> Context {
-    Context::new(now.parse().unwrap(), "UTC".parse().unwrap())
+    Context::from_name(odt(now), "UTC").expect("UTC")
 }
 
 fn ctx_tz(now: &str, zone: &str) -> Context {
-    Context::new(now.parse().unwrap(), zone.parse().unwrap())
+    Context::from_name(odt(now), zone).expect("zone")
 }
 
 fn at(now: &str, text: &str) -> String {

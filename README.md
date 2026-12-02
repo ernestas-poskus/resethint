@@ -21,7 +21,7 @@ A supervisor needs the absolute instant, not the sentence. `resethint` finds the
 | `chrono-english`, `whichtime`, `nattydate` | natural-language dates | no agent-text extraction, no evidence/confidence, no anchor semantics, heavier or fuzzy |
 | `jiff`, `chrono` | date-time primitives | excellent foundation; they do not define this parse |
 
-`resethint` is intentionally small: a winnow grammar, chrono/chrono-tz for calendar math, and no regex.
+`resethint` is intentionally small: a winnow grammar, `time`/`time-tz` for calendar math, and no regex. MSRV 1.88.
 
 ## Agent-first contract
 
@@ -42,10 +42,12 @@ library means no CLI dependencies, no process I/O, and no clock reads.
 ## Library
 
 ```rust
-use chrono::{TimeZone, Utc};
 use resethint::{extract, Context};
+use time::format_description::well_known::Rfc3339;
+use time::OffsetDateTime;
 
-let ctx = Context::utc(Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap());
+let now = OffsetDateTime::parse("2026-12-01T10:00:00Z", &Rfc3339).unwrap();
+let ctx = Context::from_name(now, "UTC").unwrap();
 let reset = extract("You've hit your session limit · resets 3:45pm", &ctx).unwrap();
 
 assert_eq!(reset.at_rfc3339(), "2026-12-01T15:45:00Z");

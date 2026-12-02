@@ -2,7 +2,7 @@
 name = "resethint"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.74"
+rust-version = "1.88"
 description = "Extract reset hints (resets 3:45pm, try again at …, in 1h 20m) from coding-agent output — deterministic, timezone-aware, agent-first"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
@@ -13,9 +13,9 @@ categories = ["parsing", "date-and-time"]
 include = ["src/**", "tests/**", "README.md", "LICENSE-*", "CHANGELOG.md"]
 
 [dependencies]
-chrono = { version = "0.4", features = ["serde"] }
-chrono-tz = "0.10"
 serde = { version = "1", features = ["derive"] }
+time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
+time-tz = "2"
 winnow = "0.7"
 
 [lints.rust]

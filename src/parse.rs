@@ -5,8 +5,10 @@
 //! (explicit expression). All parsers backtrack cleanly, so alternatives can be
 //! tried in order without leaking input.
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc, Weekday as ChronoWeekday};
-use chrono_tz::Tz;
+use time::format_description::well_known::Rfc3339;
+use time::macros::format_description;
+use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, Weekday};
+use time_tz::Tz;
 use winnow::ascii::{digit1, space0};
 use winnow::combinator::{alt, opt, preceded};
 use winnow::error::{ContextError, ErrMode};
@@ -28,15 +30,15 @@ pub(crate) enum Parsed {
         minute: u32,
         second: u32,
         meridiem: Option<Meridiem>,
-        zone: Option<Tz>,
+        zone: Option<&'static Tz>,
     },
     Weekday {
-        weekday: ChronoWeekday,
+        weekday: Weekday,
         hour: u32,
         minute: u32,
         second: u32,
         meridiem: Option<Meridiem>,
-        zone: Option<Tz>,
+        zone: Option<&'static Tz>,
     },
     Date {
         year: Option<i32>,
@@ -46,10 +48,10 @@ pub(crate) enum Parsed {
         minute: u32,
         second: u32,
         meridiem: Option<Meridiem>,
-        zone: Option<Tz>,
+        zone: Option<&'static Tz>,
     },
     Iso {
-        at: DateTime<Utc>,
+        at: OffsetDateTime,
     },
 }
 
@@ -129,23 +131,23 @@ fn month(input: &mut &str) -> PResult<u32> {
     .parse_next(input)
 }
 
-fn weekday(input: &mut &str) -> PResult<ChronoWeekday> {
+fn weekday(input: &mut &str) -> PResult<Weekday> {
     alt((
-        kw("monday").value(ChronoWeekday::Mon),
-        kw("mon").value(ChronoWeekday::Mon),
-        kw("tuesday").value(ChronoWeekday::Tue),
-        kw("tues").value(ChronoWeekday::Tue),
-        kw("tue").value(ChronoWeekday::Tue),
-        kw("wednesday").value(ChronoWeekday::Wed),
-        kw("wed").value(ChronoWeekday::Wed),
-        kw("thursday").value(ChronoWeekday::Thu),
-        kw("thu").value(ChronoWeekday::Thu),
-        kw("friday").value(ChronoWeekday::Fri),
-        kw("fri").value(ChronoWeekday::Fri),
-        kw("saturday").value(ChronoWeekday::Sat),
-        kw("sat").value(ChronoWeekday::Sat),
-        kw("sunday").value(ChronoWeekday::Sun),
-        kw("sun").value(ChronoWeekday::Sun),
+        kw("monday").value(Weekday::Monday),
+        kw("mon").value(Weekday::Monday),
+        kw("tuesday").value(Weekday::Tuesday),
+        kw("tues").value(Weekday::Tuesday),
+        kw("tue").value(Weekday::Tuesday),
+        kw("wednesday").value(Weekday::Wednesday),
+        kw("wed").value(Weekday::Wednesday),
+        kw("thursday").value(Weekday::Thursday),
+        kw("thu").value(Weekday::Thursday),
+        kw("friday").value(Weekday::Friday),
+        kw("fri").value(Weekday::Friday),
+        kw("saturday").value(Weekday::Saturday),
+        kw("sat").value(Weekday::Saturday),
+        kw("sunday").value(Weekday::Sunday),
+        kw("sun").value(Weekday::Sunday),
     ))
     .parse_next(input)
 }
@@ -250,7 +252,7 @@ fn relative(input: &mut &str) -> PResult<Parsed> {
     Ok(Parsed::Relative { seconds: total })
 }
 
-fn zone_opt(input: &mut &str) -> PResult<Option<Tz>> {
+fn zone_opt(input: &mut &str) -> PResult<Option<&'static Tz>> {
     let checkpoint = *input;
     let _ = space0.parse_next(input)?;
     let parenthesized = opt(kw("(")).parse_next(input)?.is_some();
@@ -370,19 +372,19 @@ fn iso(input: &mut &str) -> PResult<Parsed> {
         return fail();
     }
     let token = stream[..end].trim_end_matches(['.', ',', ';']);
-    let at = DateTime::parse_from_rfc3339(token)
-        .map(|dt| dt.with_timezone(&Utc))
+    let datetime = format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]");
+    let date_only = format_description!("[year]-[month]-[day]");
+    let at = OffsetDateTime::parse(token, &Rfc3339)
         .ok()
         .or_else(|| {
-            NaiveDateTime::parse_from_str(token, "%Y-%m-%dT%H:%M:%S")
+            PrimitiveDateTime::parse(token, datetime)
                 .ok()
-                .map(|naive| Utc.from_utc_datetime(&naive))
+                .map(|value| value.assume_utc())
         })
         .or_else(|| {
-            NaiveDate::parse_from_str(token, "%Y-%m-%d")
+            Date::parse(token, date_only)
                 .ok()
-                .and_then(|date| date.and_hms_opt(0, 0, 0))
-                .map(|naive| Utc.from_utc_datetime(&naive))
+                .map(|date| PrimitiveDateTime::new(date, Time::MIDNIGHT).assume_utc())
         });
     match at {
         Some(at) => {
@@ -396,7 +398,7 @@ fn iso(input: &mut &str) -> PResult<Parsed> {
 fn boundary(rest: &str) -> bool {
     rest.chars()
         .next()
-        .map_or(true, |c| !c.is_ascii_alphanumeric() && c != ':')
+        .is_none_or(|c| !c.is_ascii_alphanumeric() && c != ':')
 }
 
 /// Parse an expression at the start of `input`, ignoring any trailing text.
@@ -479,7 +481,7 @@ mod tests {
         assert!(matches!(
             p("Mon 12:00am"),
             Some(Parsed::Weekday {
-                weekday: ChronoWeekday::Mon,
+                weekday: Weekday::Monday,
                 ..
             })
         ));
