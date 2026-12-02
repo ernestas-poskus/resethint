@@ -9,13 +9,13 @@ use chrono::{
     TimeZone, Utc,
 };
 use chrono_tz::Tz;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 use crate::parse::{self, Meridiem, Parsed};
 
 /// Why the reset hint was understood, for auditing and corpus tagging.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// `resets in 1h 20m`
@@ -31,7 +31,7 @@ pub enum Kind {
 }
 
 /// How much the parser trusted the evidence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Confidence {
     /// Parsed, but a field was inferred (for example a missing year).
@@ -43,7 +43,7 @@ pub enum Confidence {
 }
 
 /// One reset hint resolved to an instant.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reset {
     /// Absolute instant in UTC.
     pub at: DateTime<Utc>,
