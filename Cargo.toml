@@ -7,6 +7,7 @@ description = "Extract reset hints (resets 3:45pm, try again at …, in 1h 20m) 
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 documentation = "https://docs.rs/resethint"
+repository = "https://github.com/ernestas-poskus/resethint"
 keywords = ["agents", "herdr-core", "parser", "time", "date"]
 categories = ["parsing", "date-and-time"]
 include = ["src/**", "tests/**", "README.md", "LICENSE-*", "CHANGELOG.md"]

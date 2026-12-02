@@ -10,7 +10,7 @@ You've hit your usage limit. Try again at Jul 8th, 2026 10:59 AM.
 resets in 1h 20m
 ```
 
-A supervisor needs the absolute instant, not the sentence. `resethint` finds the latest reset hint in terminal text and resolves it to UTC using an explicit clock and timezone. It is the reset-timer layer for `ohc` — the orchestrator that wraps `hc` — but it has no `hc` dependency, so any agent tool can use it.
+A supervisor needs the absolute instant, not the sentence. `resethint` finds the latest reset hint in terminal text and resolves it to UTC using an explicit clock and timezone. It is the reset-timer layer for [`ohc`](https://github.com/ernestas-poskus/ohc) — the orchestrator that wraps `hc` — but it has no `hc` dependency, so any agent tool can use it.
 
 ## Why not an existing crate?
 
