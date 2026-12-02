@@ -1,5 +1,10 @@
 # resethint
 
+[![CI](https://github.com/ernestas-poskus/resethint/actions/workflows/ci.yml/badge.svg)](https://github.com/ernestas-poskus/resethint/actions/workflows/ci.yml)
+[![Crates.io](https://img.shields.io/crates/v/resethint.svg)](https://crates.io/crates/resethint)
+[![Docs.rs](https://docs.rs/resethint/badge.svg)](https://docs.rs/resethint)
+[![License: MIT OR Apache-2.0](https://img.shields.io/crates/l/resethint.svg)](#license)
+
 **Extract reset times from coding-agent output.** Deterministic, timezone-aware, and designed for agents first.
 
 Coding agents print things like:
@@ -33,11 +38,23 @@ A supervisor needs the absolute instant, not the sentence. `resethint` finds the
 | Panic-free | `#![forbid(unsafe_code)]`; arbitrary Unicode and malformed text are tested |
 | Auditable | every result carries `kind`, `zone`, `confidence`, `evidence`, `anchor`, `in_seconds` |
 
+## Install
+
+```sh
+cargo add resethint
+```
+
 ## Library only
 
 `resethint` ships no binary: the agent-first CLI, JSON envelope, and exit codes
 live in `ohc`, the orchestrator that wraps `hc`. Keeping this crate a pure
 library means no CLI dependencies, no process I/O, and no clock reads.
+
+## Install
+
+```sh
+cargo add resethint
+```
 
 ## Library
 

@@ -93,6 +93,11 @@ impl Context {
     }
 
     /// Build a context from an instant and an IANA/alias zone name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidZone`] if `zone` is not recognized by
+    /// [`zone_from_name`].
     pub fn from_name(now: OffsetDateTime, zone: &str) -> Result<Self, Error> {
         let zone = zone_from_name(zone).ok_or_else(|| {
             Error::new(
@@ -105,6 +110,11 @@ impl Context {
     }
 
     /// Build a context from Unix seconds and an IANA/alias zone name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::InvalidNow`] if `now_unix` is out of range for
+    /// [`OffsetDateTime`], or [`ErrorKind::InvalidZone`] if `zone` is unknown.
     pub fn from_unix(now_unix: i64, zone: &str) -> Result<Self, Error> {
         let now = OffsetDateTime::from_unix_timestamp(now_unix).map_err(|_| {
             Error::new(
@@ -181,8 +191,10 @@ impl std::error::Error for Error {}
 
 /// Resolve the timezone names agents actually print, plus IANA names.
 ///
-/// Aliases: `UTC`, `GMT`, `Z`, `PT/EST/...`; anything else is passed to the
-/// `time-tz` database.
+/// Supported case-insensitive aliases: `UTC`, `GMT`, `Z`, `PT`/`PST`/`PDT`
+/// (`America/Los_Angeles`), `ET`/`EST`/`EDT` (`America/New_York`),
+/// `CT`/`CST`/`CDT` (`America/Chicago`), and `MT`/`MST`/`MDT`
+/// (`America/Denver`). Any other name is looked up in the `time-tz` database.
 pub fn zone_from_name(name: &str) -> Option<&'static Tz> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -202,9 +214,10 @@ pub fn zone_from_name(name: &str) -> Option<&'static Tz> {
 
 /// Extract the last reset hint in `text`.
 ///
-/// The scan looks for agent-printed anchors (`resets`, `try again at`, …) and
-/// parses the text that follows each one. The latest successful anchor wins,
-/// because terminal history is oldest-first.
+/// Strips ANSI CSI/OSC escape sequences, then scans for agent-printed anchors
+/// (`resets`, `try again at`, …) and parses a bounded tail after each match.
+/// The latest successful anchor wins because terminal history is oldest-first.
+/// Inputs larger than 256 KiB return `None` to keep work bounded.
 pub fn extract(text: &str, ctx: &Context) -> Option<Reset> {
     if text.len() > 256 * 1024 {
         return None;
@@ -256,6 +269,12 @@ pub fn extract(text: &str, ctx: &Context) -> Option<Reset> {
 }
 
 /// Parse a bare expression, requiring the whole input to be consumed.
+///
+/// # Errors
+///
+/// - [`ErrorKind::NoMatch`] if `expr` is empty or whitespace-only.
+/// - [`ErrorKind::InvalidExpression`] if `expr` cannot be parsed or resolves
+///   to an invalid calendar date.
 pub fn parse_expr(expr: &str, ctx: &Context) -> Result<Reset, Error> {
     let trimmed = expr.trim();
     if trimmed.is_empty() {
@@ -413,6 +432,10 @@ fn local_at(zone: &Tz, instant: OffsetDateTime) -> OffsetDateTime {
     instant.to_offset(zone.get_offset_utc(&instant).to_utc())
 }
 
+/// Resolve a wall-clock `PrimitiveDateTime` in `zone` to UTC.
+///
+/// Ambiguous fall-back times pick the earliest occurrence; non-existent times
+/// inside a DST spring-forward gap advance by one hour.
 fn resolve_local(zone: &Tz, local: PrimitiveDateTime) -> Option<OffsetDateTime> {
     match local.assume_timezone(zone) {
         OffsetResult::Some(at) => Some(at.to_offset(UtcOffset::UTC)),
@@ -470,6 +493,8 @@ fn to_24h(hour: u32, minute: u32, second: u32, meridiem: Option<Meridiem>) -> Op
     ))
 }
 
+/// Cap the unparsed slice after an anchor to 120 bytes or the next
+/// line/banner separator (`\n`, `\r`, `·`) to keep parsing strictly bounded.
 fn bounded_tail(text: &str) -> &str {
     let mut end = text.len();
     for (idx, ch) in text.char_indices() {

@@ -39,7 +39,8 @@
 //! assert_eq!(reset.at_rfc3339(), "2026-12-01T15:45:00Z");
 //! ```
 //!
-//! `ohc` — the orchestrator that wraps `hc` — will use this crate for its reset timers; the crate stays independent so other agent tools can use it.
+//! `ohc` — the orchestrator that wraps `hc` — uses this crate for its reset
+//! timers; the crate stays independent so other agent tools can use it.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

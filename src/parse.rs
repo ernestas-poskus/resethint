@@ -19,7 +19,9 @@ use crate::reset::zone_from_name;
 
 type PResult<T> = ModalResult<T, ContextError>;
 
-/// One parsed expression, before it is resolved against a clock.
+/// Intermediate AST for a parsed reset expression, before calendar resolution.
+///
+/// Resolved against a caller-supplied [`crate::Context`] in [`crate::reset`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Parsed {
     Relative {
@@ -183,6 +185,8 @@ fn time_of_day(input: &mut &str) -> PResult<(u32, u32, u32, Option<Meridiem>)> {
     }
 }
 
+/// Reject bare integers (e.g. `4` in `"4h 58m"`) so they are not mistaken
+/// for a 24-hour clock hour; require either a colon or an AM/PM meridiem.
 fn time_of_day_checked(input: &mut &str) -> PResult<(u32, u32, u32, Option<Meridiem>)> {
     let start = *input;
     let parsed = time_of_day(input)?;
@@ -224,6 +228,9 @@ fn duration_unit(input: &mut &str) -> PResult<i64> {
     .parse_next(input)
 }
 
+/// Parse a relative duration (`in 1h 20m`, `after 20s`, `4h 58m`).
+///
+/// Caps at 6 components and 10 years to bound work and reject absurd inputs.
 fn relative(input: &mut &str) -> PResult<Parsed> {
     let _ = opt(alt((kw("in"), kw("after")))).parse_next(input)?;
     let _ = space0.parse_next(input)?;
@@ -252,6 +259,10 @@ fn relative(input: &mut &str) -> PResult<Parsed> {
     Ok(Parsed::Relative { seconds: total })
 }
 
+/// Optionally parse a trailing timezone (`ET`, `(UTC)`, `Europe/Vilnius`).
+///
+/// Rolls back cleanly if the token is not a recognized zone so normal prose
+/// after a time (e.g. `3pm today`) is left untouched.
 fn zone_opt(input: &mut &str) -> PResult<Option<&'static Tz>> {
     let checkpoint = *input;
     let _ = space0.parse_next(input)?;
@@ -280,6 +291,8 @@ fn zone_opt(input: &mut &str) -> PResult<Option<&'static Tz>> {
     }
 }
 
+/// Consume leading prepositions (`at`, `on`, `by`, `around`, `about`, `from`)
+/// that frequently sit between an anchor and the time expression.
 fn strip_connectors(input: &mut &str) {
     loop {
         let before = *input;
@@ -437,6 +450,8 @@ fn iso(input: &mut &str) -> PResult<Parsed> {
     }
 }
 
+/// Ensure the match did not stop mid-token (e.g. `4` inside `4h` or `3:45`
+/// before `:99`).
 fn boundary(rest: &str) -> bool {
     rest.chars()
         .next()
@@ -444,6 +459,9 @@ fn boundary(rest: &str) -> bool {
 }
 
 /// Parse an expression at the start of `input`, ignoring any trailing text.
+///
+/// Tried in specificity order: ISO timestamps and full dates first, then
+/// weekday+time, relative durations, and bare clock times last.
 pub(crate) fn parse_prefix(input: &str) -> Option<Parsed> {
     let trimmed = input.trim_start_matches(|c: char| {
         c.is_whitespace() || matches!(c, ':' | '-' | '—' | '–' | '·' | ',')
