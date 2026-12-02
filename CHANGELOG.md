@@ -6,6 +6,15 @@ All notable changes to `resethint` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Web-sourced agent vectors: `Claude usage limit reached. Resets at 2pm`,
+  `Your limit will reset at … (America/New_York)`, Agy's
+  `Your quota will reset after 1h29m57s`, Codex's dated `try again at` forms,
+  and Copilot-style `rate limit … try again in 30s`.
+- Parser support for `reset after …`, `Dec 30 at 3pm`, `Mon at 12:00am`,
+  comma-separated dates, and `2026-12-01 15:45` space-separated ISO.
+
 ### Changed
 
 - Calendar backend moved from `chrono`/`chrono-tz` to `time`/`time-tz`;

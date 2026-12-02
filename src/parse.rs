@@ -322,6 +322,10 @@ fn weekday_time(input: &mut &str) -> PResult<Parsed> {
     strip_connectors(input);
     let day = weekday(input)?;
     let _ = space0.parse_next(input)?;
+    let _ = opt(kw(",")).parse_next(input)?;
+    let _ = space0.parse_next(input)?;
+    let _ = opt(kw("at")).parse_next(input)?;
+    let _ = space0.parse_next(input)?;
     let (hour, minute, second, meridiem) = time_of_day_checked(input)?;
     let zone = zone_opt(input)?;
     Ok(Parsed::Weekday {
@@ -343,6 +347,10 @@ fn date_time(input: &mut &str) -> PResult<Parsed> {
     let _ = opt(kw(",")).parse_next(input)?;
     let _ = space0.parse_next(input)?;
     let year = opt(year4).parse_next(input)?;
+    let _ = space0.parse_next(input)?;
+    let _ = opt(kw(",")).parse_next(input)?;
+    let _ = space0.parse_next(input)?;
+    let _ = opt(kw("at")).parse_next(input)?;
     let _ = space0.parse_next(input)?;
     let time = opt(time_of_day_checked).parse_next(input)?;
     let zone = zone_opt(input)?;
@@ -371,24 +379,58 @@ fn iso(input: &mut &str) -> PResult<Parsed> {
     if end < 10 {
         return fail();
     }
-    let token = stream[..end].trim_end_matches(['.', ',', ';']);
+    let mut token = stream[..end].trim_end_matches(['.', ',', ';']).to_string();
+    let mut consumed = end;
     let datetime = format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]");
+    let datetime_minutes = format_description!("[year]-[month]-[day]T[hour]:[minute]");
     let date_only = format_description!("[year]-[month]-[day]");
-    let at = OffsetDateTime::parse(token, &Rfc3339)
+    let mut bad_time = false;
+    // `2026-12-01 15:45` is common in logs; join the date and time tokens.
+    if token.len() == 10 {
+        if let Some(rest) = stream[end..].strip_prefix(' ') {
+            let time_end = rest
+                .find(|c: char| c.is_whitespace() || matches!(c, ')' | '·' | ',' | ';'))
+                .unwrap_or(rest.len());
+            let time = rest[..time_end].trim_end_matches(['.', ',', ';']);
+            let looks_like_time =
+                time.contains(':') && time.chars().next().is_some_and(|c| c.is_ascii_digit());
+            if looks_like_time {
+                let candidate = format!("{token}T{time}");
+                if OffsetDateTime::parse(&candidate, &Rfc3339).is_ok()
+                    || PrimitiveDateTime::parse(&candidate, datetime).is_ok()
+                    || PrimitiveDateTime::parse(&candidate, datetime_minutes).is_ok()
+                {
+                    token = candidate;
+                    consumed = end + 1 + time_end;
+                } else {
+                    bad_time = true;
+                }
+            }
+        }
+    }
+    if bad_time {
+        return fail();
+    }
+    let at = OffsetDateTime::parse(&token, &Rfc3339)
         .ok()
         .or_else(|| {
-            PrimitiveDateTime::parse(token, datetime)
+            PrimitiveDateTime::parse(&token, datetime)
                 .ok()
                 .map(|value| value.assume_utc())
         })
         .or_else(|| {
-            Date::parse(token, date_only)
+            PrimitiveDateTime::parse(&token, datetime_minutes)
+                .ok()
+                .map(|value| value.assume_utc())
+        })
+        .or_else(|| {
+            Date::parse(&token, date_only)
                 .ok()
                 .map(|date| PrimitiveDateTime::new(date, Time::MIDNIGHT).assume_utc())
         });
     match at {
         Some(at) => {
-            *input = &stream[end..];
+            *input = &stream[consumed..];
             Ok(Parsed::Iso { at })
         }
         None => fail(),

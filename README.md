@@ -66,7 +66,7 @@ assert_eq!(reset.in_seconds, 20_700);
 | Month date + clock | `Jul 8th, 2026 10:59 AM`, `Dec 4, 2026 11:31 AM`, `Aug 8 3pm` |
 | ISO / RFC 3339 | `2026-12-01T15:45:00Z`, `2026-12-01T15:45:00+02:00`, `2026-12-01` |
 | Timezone suffix | `3pm (UTC)`, `3pm ET`, `3pm Europe/Vilnius` |
-| Anchors | `resets`, `resets at`, `resets in`, `reset at`, `try again at`, `try again in`, `retry after`, `continues automatically at`, … |
+| Anchors | `resets`, `resets at`, `resets in`, `resets after`, `reset at`, `try again at`, `try again in`, `retry after`, `continues automatically at`, … |
 
 Not supported on purpose: `tomorrow`, holidays, fuzzy spelling, localized text. Agent CLIs print concrete reset hints, and inventing a date from vague prose is worse than returning no match.
 

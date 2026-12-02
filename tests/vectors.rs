@@ -226,3 +226,143 @@ fn arbitrary_unicode_never_panics() {
         let _ = parse_expr(input, &ctx);
     }
 }
+
+#[test]
+fn claude_usage_limit_reached_variants() {
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "Claude usage limit reached. Resets at 2pm"
+        ),
+        "2026-12-01T14:00:00Z"
+    );
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "Claude usage limit reached. Your limit will reset at 2pm (America/New_York)"
+        ),
+        "2026-12-01T19:00:00Z"
+    );
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "5-hour limit reached - resets 3pm (UTC)"
+        ),
+        "2026-12-01T15:00:00Z"
+    );
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "You've hit your limit · resets 12pm"
+        ),
+        "2026-12-01T12:00:00Z"
+    );
+}
+
+#[test]
+fn codex_dated_resets() {
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage or try again at Jul 25th, 2026 5:55 PM."
+        ),
+        "2026-07-25T17:55:00Z"
+    );
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "You've hit your usage limit. Visit https://chatgpt.com/settings/usage or try again at Dec 2nd, 2026 1:25 AM."
+        ),
+        "2026-12-02T01:25:00Z"
+    );
+}
+
+#[test]
+fn agy_quota_reset_after() {
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "RESOURCE_EXHAUSTED (code 429): You have exhausted your capacity on this model. Your quota will reset after 1h29m57s."
+        ),
+        "2026-12-01T11:29:57Z"
+    );
+}
+
+#[test]
+fn copilot_relative_retries() {
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "Rate limit reached. Please try again in 30s."
+        ),
+        "2026-12-01T10:00:30Z"
+    );
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "Please try again in 2 hours."),
+        "2026-12-01T12:00:00Z"
+    );
+}
+
+#[test]
+fn connective_words_and_commas() {
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets Dec 30 at 3pm"),
+        "2026-12-30T15:00:00Z"
+    );
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets Mon at 12:00am"),
+        "2026-12-07T00:00:00Z"
+    );
+    assert_eq!(
+        at(
+            "2026-12-01T10:00:00Z",
+            "try again at Jul 25th, 2026, 5:55 PM"
+        ),
+        "2026-07-25T17:55:00Z"
+    );
+}
+
+#[test]
+fn space_separated_iso_datetime() {
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets at 2026-12-01 15:45"),
+        "2026-12-01T15:45:00Z"
+    );
+}
+
+#[test]
+fn meridiem_zone_and_long_relative_forms() {
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets 3:45 p.m."),
+        "2026-12-01T15:45:00Z"
+    );
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets 3pm PT"),
+        "2026-12-01T23:00:00Z"
+    );
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets in 1d 2h 3m"),
+        "2026-12-02T12:03:00Z"
+    );
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets after 2h"),
+        "2026-12-01T12:00:00Z"
+    );
+}
+
+#[test]
+fn incomplete_or_unsupported_times_do_not_match() {
+    for text in [
+        "Your quota will reset after",
+        "Rate limit reached.",
+        "resets at noon",
+        "resets at 3",
+        "resets at 24:00",
+        "resets at 2026-12-01 99:99",
+    ] {
+        assert!(
+            extract(text, &ctx("2026-12-01T10:00:00Z")).is_none(),
+            "{text:?}"
+        );
+    }
+}
