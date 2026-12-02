@@ -285,7 +285,10 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
     let in_seconds = |at: OffsetDateTime| (at - ctx.now).whole_seconds();
     match parsed {
         Parsed::Relative { seconds } => {
-            let at = (ctx.now + Duration::seconds(seconds)).to_offset(UtcOffset::UTC);
+            let at = ctx
+                .now
+                .checked_add(Duration::seconds(seconds))?
+                .to_offset(UtcOffset::UTC);
             Some(Reset {
                 at,
                 kind: Kind::Relative,
