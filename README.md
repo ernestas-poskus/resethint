@@ -15,7 +15,7 @@ You've hit your usage limit. Try again at Jul 8th, 2026 10:59 AM.
 resets in 1h 20m
 ```
 
-A supervisor needs the absolute instant, not the sentence. `resethint` finds the latest reset hint in terminal text and resolves it to UTC using an explicit clock and timezone. It is the reset-timer layer for [`ohc`](https://github.com/ernestas-poskus/ohc) — the orchestrator that wraps `hc` — but it has no `hc` dependency, so any agent tool can use it.
+A supervisor needs the absolute instant, not the sentence. `resethint` finds the latest reset hint in terminal text and resolves it to UTC using an explicit clock and timezone. Any agent tool can use it.
 
 ## Why not an existing crate?
 
@@ -33,7 +33,7 @@ A supervisor needs the absolute instant, not the sentence. `resethint` finds the
 | Property | Guarantee |
 | --- | --- |
 | Deterministic | the library takes `Context { now, zone }`; nothing reads the ambient clock |
-| Serializable | `Reset`, `Kind`, `Confidence`, and `Error` derive `Serialize` for `ohc`'s JSON CLI |
+| Serializable | `Reset`, `Kind`, `Confidence`, and `Error` derive `Serialize` for JSON consumers |
 | Bounded work | input capped, anchor tail capped at 120 chars, no regex backtracking |
 | Panic-free | `#![forbid(unsafe_code)]`; arbitrary Unicode and malformed text are tested |
 | Auditable | every result carries `kind`, `zone`, `confidence`, `evidence`, `anchor`, `in_seconds` |
@@ -47,7 +47,7 @@ cargo add resethint
 ## Library only
 
 `resethint` ships no binary: the agent-first CLI, JSON envelope, and exit codes
-live in `ohc`, the orchestrator that wraps `hc`. Keeping this crate a pure
+belong in consuming applications. Keeping this crate a pure
 library means no CLI dependencies, no process I/O, and no clock reads.
 
 ## Install
@@ -104,7 +104,7 @@ Not supported on purpose: `tomorrow`, holidays, fuzzy spelling, localized text. 
 
 ## Used by
 
-`ohc` (orchestrator for `herdr-core`) uses `resethint` to schedule rate-limit resumes. Using `resethint` elsewhere is encouraged; it knows nothing about `hc`.
+Applications can use `resethint` to schedule rate-limit resumes from agent output.
 
 ## License
 

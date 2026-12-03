@@ -14,15 +14,15 @@
 //! - The library is panic-free on arbitrary terminal text, and every failure
 //!   has a stable, serializable error kind.
 //!
-//! `resethint` is a library only. The `ohc` binary owns the agent-first CLI;
-//! it calls [`extract`] and emits the JSON contract.
+//! `resethint` is a library only. Applications can call [`extract`] and
+//! serialize the result.
 //!
 //! ## Agent-first contract
 //!
 //! | Property | Guarantee |
 //! | --- | --- |
 //! | Determinism | `Context` carries `now` and `zone`; nothing reads the ambient clock in library calls |
-//! | Serializable | `Reset`, `Kind`, `Confidence`, and `Error` derive `Serialize` for `ohc`'s JSON CLI |
+//! | Serializable | `Reset`, `Kind`, `Confidence`, and `Error` derive `Serialize` for JSON consumers |
 //! | Bounded work | input is capped, extraction scans a bounded tail, no regex backtracking |
 //! | Panic-free | `#![forbid(unsafe_code)]`; arbitrary Unicode and random bytes are tested |
 //!
@@ -39,8 +39,7 @@
 //! assert_eq!(reset.at_rfc3339(), "2026-12-01T15:45:00Z");
 //! ```
 //!
-//! `ohc` — the orchestrator that wraps `hc` — uses this crate for its reset
-//! timers; the crate stays independent so other agent tools can use it.
+//! Applications can use this crate to schedule reset timers from agent output.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
