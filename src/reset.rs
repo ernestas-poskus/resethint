@@ -344,10 +344,10 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
             let (hour, minute, second) = to_24h(hour, minute, second, meridiem)?;
             let time = Time::from_hms(hour, minute, second).ok()?;
             let mut date = local_at(zone, ctx.now).date();
-            let mut at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
+            let mut at = resolve_local_after(zone, PrimitiveDateTime::new(date, time), ctx.now)?;
             if at <= ctx.now {
                 date = date.next_day()?;
-                at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
+                at = resolve_local_after(zone, PrimitiveDateTime::new(date, time), ctx.now)?;
             }
             Some(Reset {
                 at,
@@ -373,7 +373,8 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
             let mut date = local_at(zone, ctx.now).date();
             for _ in 0..=7 {
                 if date.weekday() == weekday {
-                    let at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
+                    let at =
+                        resolve_local_after(zone, PrimitiveDateTime::new(date, time), ctx.now)?;
                     if at > ctx.now {
                         return Some(Reset {
                             at,
@@ -421,7 +422,9 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
                         else {
                             continue;
                         };
-                        if let Some(at) = resolve_local(zone, PrimitiveDateTime::new(date, time)) {
+                        if let Some(at) =
+                            resolve_local_after(zone, PrimitiveDateTime::new(date, time), ctx.now)
+                        {
                             if at > ctx.now {
                                 found = Some(at);
                                 break;
@@ -453,16 +456,49 @@ fn local_at(zone: &Tz, instant: OffsetDateTime) -> OffsetDateTime {
 /// Ambiguous fall-back times pick the earliest occurrence; non-existent times
 /// inside a DST spring-forward gap advance by one hour.
 fn resolve_local(zone: &Tz, local: PrimitiveDateTime) -> Option<OffsetDateTime> {
+    resolve_local_with(zone, local, |first, second| first.min(second))
+}
+
+/// Resolve a wall-clock `PrimitiveDateTime` in `zone` to UTC, preferring the
+/// earliest ambiguous fall-back occurrence that is strictly after `after`.
+fn resolve_local_after(
+    zone: &Tz,
+    local: PrimitiveDateTime,
+    after: OffsetDateTime,
+) -> Option<OffsetDateTime> {
+    resolve_local_with(zone, local, |first, second| {
+        let (earlier, later) = if first <= second {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        if earlier > after {
+            earlier
+        } else if later > after {
+            later
+        } else {
+            earlier
+        }
+    })
+}
+
+fn resolve_local_with(
+    zone: &Tz,
+    local: PrimitiveDateTime,
+    pick_ambiguous: impl Fn(OffsetDateTime, OffsetDateTime) -> OffsetDateTime,
+) -> Option<OffsetDateTime> {
     match local.assume_timezone(zone) {
         OffsetResult::Some(at) => Some(at.to_offset(UtcOffset::UTC)),
-        OffsetResult::Ambiguous(first, second) => Some(first.min(second).to_offset(UtcOffset::UTC)),
+        OffsetResult::Ambiguous(first, second) => {
+            Some(pick_ambiguous(first, second).to_offset(UtcOffset::UTC))
+        }
         OffsetResult::None => {
             // DST gap: move to the first valid instant after the skip.
             let shifted = local.checked_add(Duration::hours(1))?;
             match shifted.assume_timezone(zone) {
                 OffsetResult::Some(at) => Some(at.to_offset(UtcOffset::UTC)),
                 OffsetResult::Ambiguous(first, second) => {
-                    Some(first.min(second).to_offset(UtcOffset::UTC))
+                    Some(pick_ambiguous(first, second).to_offset(UtcOffset::UTC))
                 }
                 OffsetResult::None => None,
             }

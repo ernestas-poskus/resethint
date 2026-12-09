@@ -100,7 +100,7 @@ fn year4(input: &mut &str) -> PResult<i32> {
 }
 
 fn month(input: &mut &str) -> PResult<u32> {
-    alt((
+    let m = alt((
         alt((
             kw("january").value(1),
             kw("jan").value(1),
@@ -130,11 +130,13 @@ fn month(input: &mut &str) -> PResult<u32> {
             kw("dec").value(12),
         )),
     ))
-    .parse_next(input)
+    .parse_next(input)?;
+    let _ = opt(kw(".")).parse_next(input)?;
+    Ok(m)
 }
 
 fn weekday(input: &mut &str) -> PResult<Weekday> {
-    alt((
+    let day = alt((
         kw("monday").value(Weekday::Monday),
         kw("mon").value(Weekday::Monday),
         kw("tuesday").value(Weekday::Tuesday),
@@ -143,6 +145,8 @@ fn weekday(input: &mut &str) -> PResult<Weekday> {
         kw("wednesday").value(Weekday::Wednesday),
         kw("wed").value(Weekday::Wednesday),
         kw("thursday").value(Weekday::Thursday),
+        kw("thurs").value(Weekday::Thursday),
+        kw("thur").value(Weekday::Thursday),
         kw("thu").value(Weekday::Thursday),
         kw("friday").value(Weekday::Friday),
         kw("fri").value(Weekday::Friday),
@@ -151,7 +155,9 @@ fn weekday(input: &mut &str) -> PResult<Weekday> {
         kw("sunday").value(Weekday::Sunday),
         kw("sun").value(Weekday::Sunday),
     ))
-    .parse_next(input)
+    .parse_next(input)?;
+    let _ = opt(kw(".")).parse_next(input)?;
+    Ok(day)
 }
 
 fn meridiem(input: &mut &str) -> PResult<Meridiem> {

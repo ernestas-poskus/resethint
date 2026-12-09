@@ -323,6 +323,26 @@ fn connective_words_and_commas() {
 }
 
 #[test]
+fn dotted_abbreviations_and_thursday_variants() {
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets Dec. 30 at 3pm"),
+        "2026-12-30T15:00:00Z"
+    );
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets Mon. 12:00am"),
+        "2026-12-07T00:00:00Z"
+    );
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets Thurs 3pm"),
+        "2026-12-03T15:00:00Z"
+    );
+    assert_eq!(
+        at("2026-12-01T10:00:00Z", "resets Thur. 3pm"),
+        "2026-12-03T15:00:00Z"
+    );
+}
+
+#[test]
 fn space_separated_iso_datetime() {
     assert_eq!(
         at("2026-12-01T10:00:00Z", "resets at 2026-12-01 15:45"),

@@ -153,6 +153,16 @@ fn dst_fold_chooses_earlier_instant_when_both_are_future() {
 }
 
 #[test]
+fn dst_fold_chooses_second_occurrence_when_now_is_between_them() {
+    // 2026-11-01 1:30am EDT is 05:30Z; 1:30am EST is 06:30Z.
+    let ctx = context("2026-11-01T05:45:00Z", "America/New_York");
+    for expression in ["1:30am", "Sun 1:30am", "Nov 1 1:30am"] {
+        let reset = parse_expr(expression, &ctx).unwrap();
+        assert_eq!(reset.at, instant("2026-11-01T06:30:00Z"), "{expression}");
+    }
+}
+
+#[test]
 fn relative_duration_measures_elapsed_time_across_dst() {
     for (now, expected) in [
         ("2026-03-08T06:30:00Z", "2026-03-08T08:30:00Z"),
