@@ -1,6 +1,6 @@
 [package]
 name = "resethint"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.88"
 description = "Extract reset hints (resets 3:45pm, try again at …, in 1h 20m) from coding-agent output — deterministic, timezone-aware, agent-first"
