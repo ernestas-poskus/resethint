@@ -193,3 +193,31 @@ fn unicode_around_anchor_offsets_preserves_the_instant() {
         );
     }
 }
+
+#[test]
+fn anchor_must_start_on_word_boundary() {
+    let ctx = context();
+    for text in [
+        "preset 3pm",
+        "presets 3pm",
+        "preset at 3pm",
+        "presets in 20m",
+        "unreset 3pm",
+    ] {
+        assert!(extract(text, &ctx).is_none(), "{text:?}");
+    }
+}
+
+#[test]
+fn specific_anchor_wins_over_shorter_prefix_at_same_offset() {
+    let ctx = context();
+    for (text, expected_anchor) in [
+        ("resets at 3pm", "resets at"),
+        ("resets in 20m", "resets in"),
+        ("reset at 3pm", "reset at"),
+        ("reset in 20m", "reset in"),
+    ] {
+        let reset = extract(text, &ctx).unwrap();
+        assert_eq!(reset.anchor.as_deref(), Some(expected_anchor), "{text:?}");
+    }
+}

@@ -107,6 +107,19 @@ fn yearless_date_at_now_moves_to_next_year() {
 }
 
 #[test]
+fn yearless_leap_day_rolls_to_next_leap_year() {
+    for (now, expression, expected) in [
+        ("2026-12-01T10:00:00Z", "Feb 29 10am", "2028-02-29T10:00:00Z"),
+        ("2028-03-01T10:00:00Z", "Feb 29 10am", "2032-02-29T10:00:00Z"),
+        ("2096-03-01T10:00:00Z", "Feb 29 10am", "2104-02-29T10:00:00Z"),
+    ] {
+        let reset = parse_expr(expression, &context(now, "UTC")).unwrap();
+        assert_eq!(reset.at, instant(expected), "{now}: {expression}");
+        assert_eq!(reset.confidence, Confidence::Medium);
+    }
+}
+
+#[test]
 fn explicit_zone_overrides_a_non_utc_context() {
     let ctx = context("2026-12-01T10:00:00Z", "Asia/Tokyo");
     for expression in ["3pm UTC", "3pm (UTC)", "3pm Europe/London"] {

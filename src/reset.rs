@@ -247,6 +247,9 @@ pub fn extract(text: &str, ctx: &Context) -> Option<Reset> {
     let mut best: Option<(usize, Reset)> = None;
     for anchor in ANCHORS {
         for (idx, _) in lower.match_indices(anchor) {
+            if idx > 0 && lower.as_bytes()[idx - 1].is_ascii_alphanumeric() {
+                continue;
+            }
             let after = idx + anchor.len();
             let tail = clean[after..].trim_start_matches(|c: char| {
                 c.is_whitespace() || matches!(c, ':' | '-' | '—' | '–' | '·' | ',')
@@ -260,7 +263,7 @@ pub fn extract(text: &str, ctx: &Context) -> Option<Reset> {
             };
             reset.anchor = Some((*anchor).to_string());
             reset.evidence = evidence(&clean[idx..]);
-            if best.as_ref().is_none_or(|(best_idx, _)| idx >= *best_idx) {
+            if best.as_ref().is_none_or(|(best_idx, _)| idx > *best_idx) {
                 best = Some((idx, reset));
             }
         }
@@ -403,18 +406,31 @@ fn resolve(parsed: Parsed, ctx: &Context) -> Option<Reset> {
             let month = Month::try_from(month as u8).ok()?;
             let day = u8::try_from(day).ok()?;
             let now_local = local_at(zone, ctx.now);
-            let year_value = year.unwrap_or_else(|| now_local.year());
-            let mut date = Date::from_calendar_date(year_value, month, day).ok()?;
-            let mut at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
-            let confidence = if year.is_none() {
-                Confidence::Medium
-            } else {
-                Confidence::High
+            let (at, confidence) = match year {
+                Some(year_value) => {
+                    let date = Date::from_calendar_date(year_value, month, day).ok()?;
+                    let at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
+                    (at, Confidence::High)
+                }
+                None => {
+                    let mut found = None;
+                    // Search up to 8 years forward to handle Feb 29 across non-leap century years.
+                    for offset in 0..=8 {
+                        let Ok(date) =
+                            Date::from_calendar_date(now_local.year() + offset, month, day)
+                        else {
+                            continue;
+                        };
+                        if let Some(at) = resolve_local(zone, PrimitiveDateTime::new(date, time)) {
+                            if at > ctx.now {
+                                found = Some(at);
+                                break;
+                            }
+                        }
+                    }
+                    (found?, Confidence::Medium)
+                }
             };
-            if year.is_none() && at <= ctx.now {
-                date = Date::from_calendar_date(year_value + 1, month, day).ok()?;
-                at = resolve_local(zone, PrimitiveDateTime::new(date, time))?;
-            }
             Some(Reset {
                 at,
                 kind: Kind::Date,
