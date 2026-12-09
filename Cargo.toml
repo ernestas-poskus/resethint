@@ -16,7 +16,7 @@ include = ["src/**", "tests/**", "README.md", "LICENSE-*", "CHANGELOG.md"]
 serde = { version = "1", features = ["derive"] }
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
 time-tz = "2"
-winnow = "0.7"
+winnow = "1.0"
 
 [lints.rust]
 unsafe_code = "forbid"
