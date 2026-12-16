@@ -15,7 +15,7 @@ include = ["src/**", "tests/**", "README.md", "LICENSE-*", "CHANGELOG.md"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "macros"] }
-time-tz = "2"
+time-tz = "4"
 winnow = "0.7"
 
 [lints.rust]
